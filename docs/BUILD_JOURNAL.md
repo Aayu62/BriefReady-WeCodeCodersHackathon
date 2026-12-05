@@ -114,11 +114,20 @@ Ran `python -m pytest -v tests/`:
 3. **Version-Keyed Editable Brief State (`app.py`):**  
    Using an incrementing `audit_version` state key guarantees that clicking `"Audit Client Request"` or toggling a human-review override (`Mark Confirmed` / `Mark Unclear`) cleanly refreshes all editable brief textareas and checklist boxes without stale widget state.
 
-### Phase 4 Test Results
-Ran `python -m pytest -v tests/`:
-- **21 passed in 7.47s** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 + 3 Phase 4 tests, including `test_streamlit_app_end_to_end_workbench`).
+### Phase 4 Test Results & Live Browser Fixes
+- Ran `python -m pytest -v tests/`: **21 passed** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 + 3 Phase 4 tests, including `test_streamlit_app_end_to_end_workbench`).
+- **Live Browser & Environment Fixes Caught During `streamlit run app.py`:**
+  1. **Starlette 1.10.0 / Streamlit 1.57.0 ASGI Crash:** Diagnosed `RuntimeError: Expected ASGI message 'http.response.start', but got 'http.response.body'` in `starlette_gzip_middleware.py` caused by `starlette 1.10.0`'s refactored `IdentityResponder`. Resolved by constraining `starlette>=0.46.0,<1.0.0`.
+  2. **Deprecation & Markdown CSS Leak Fix:** Replaced `st.components.v1.html` with `st.html(..., unsafe_allow_javascript=True)` and moved all CSS (`@import` Google Fonts + Editorial Workbench styles) and HTML cards from `st.markdown(..., unsafe_allow_html=True)` into `st.html(...)` so indented CSS rules never leak into visible Markdown text.
+  3. **Test Isolation Fix:** Added `monkeypatch.delenv("GEMINI_API_KEY", raising=False)` to offline Phase 2/3 tests so local unit runs stay deterministic and fast regardless of shell environment variables.
 
 ---
 
-## Upcoming Phase
-- **Phase 5:** Final verification, Section 09 benchmark summary, `requirements.txt`, `.env.example`, `docs/ARCHITECTURE.md`, and `README.md` for Streamlit Community Cloud & Round 2/3 judging.
+## Phase 5: Deployment Readiness, Architecture Docs & Final Verification
+
+**Status:** Completed & Verified  
+**Files Added:**
+- `requirements.txt` — Pinned dependencies (`streamlit`, `starlette>=0.46.0,<1.0.0`, `google-genai`, `pydantic`, `faiss-cpu`, `scikit-learn`, `numpy`, `python-dotenv`, `pytest`) without heavy PyTorch bloat.
+- `.env.example` — Template for local Gemini API key configuration.
+- `docs/ARCHITECTURE.md` — Complete Round 2/3 system architecture, Mermaid pipeline diagram, technical decisions, responsible-design controls, and roadmap.
+- `README.md` — Project overview, quickstart, Streamlit Cloud deployment guide, verified benchmark tables, API/library disclosures, and solo participant attribution.

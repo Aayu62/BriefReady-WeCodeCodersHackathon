@@ -130,3 +130,11 @@ def test_streamlit_app_end_to_end_workbench(monkeypatch) -> None:
     assert len(mark_unclear_btns) >= 1
     mark_unclear_btns[0].click().run()
     assert not at.exception
+
+    # Verify Clear button resets input & audit result without StreamlitAPIException
+    clear_btns = [b for b in at.button if b.label == "Clear"]
+    assert len(clear_btns) == 1
+    clear_btns[0].click().run()
+    assert not at.exception
+    assert at.session_state["request_input"] == ""
+    assert at.session_state["audit_result"] is None

@@ -317,6 +317,12 @@ def _init_state() -> None:
         st.session_state["audit_version"] = 0
 
 
+def _clear_request_callback() -> None:
+    """Clear the request textarea safely before widgets re-instantiate."""
+    st.session_state["request_input"] = ""
+    st.session_state["audit_result"] = None
+
+
 def _sync_brief_editor_state(result: AuditResult) -> None:
     """Populate editable brief textareas and checklist checkboxes from an AuditResult."""
     v = st.session_state["audit_version"]
@@ -488,10 +494,12 @@ def main() -> None:
     with act_col1:
         run_clicked = st.button("Audit Client Request", type="primary", use_container_width=True)
     with act_col2:
-        if st.button("Clear", type="secondary", use_container_width=True):
-            st.session_state["request_input"] = ""
-            st.session_state["audit_result"] = None
-            st.rerun()
+        st.button(
+            "Clear",
+            type="secondary",
+            use_container_width=True,
+            on_click=_clear_request_callback,
+        )
 
     if run_clicked:
         if not raw_input.strip():
