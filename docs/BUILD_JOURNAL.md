@@ -85,10 +85,15 @@ Ran `python -m pytest -v tests/`:
    `build_draft_brief` filters strictly for items with `classification == "Confirmed"` AND `verification_status in ("exact_match", "normalized_match")`. Any empty section automatically renders `"To be confirmed"`.
 
 ### Phase 3 Test & Evaluation Results
-- Ran `python -m pytest -v tests/`: **18 passed in 7.12s** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 tests).
-- Ran `python scripts/evaluate_metrics.py` (offline fallback mode):
-  - **Overall Citation Validity Rate:** `100.0% (31/31)`
+- Ran `python -m pytest -v tests/`: **18 passed** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 tests).
+- **Live Gemini API Verification & Model Migration Fix:**  
+  Running `python scripts/evaluate_metrics.py --strict` caught two critical issues early:
+  1. `models/gemini-2.5-flash` returned `404 NOT_FOUND` for new AI Studio `AQ.` keys, recommending `models/gemini-3.5-flash-lite`.
+  2. Silent fallback masking was eliminated by surfacing exact Stage 3 extractor logs and error details in `src/pipeline.py` and adding `--strict` mode + `.env` loading via `python-dotenv` in `scripts/evaluate_metrics.py`.
+- Re-ran `python scripts/evaluate_metrics.py --strict` against **live `gemini-3.5-flash-lite`**:
+  - **Overall Citation Validity Rate:** `100.0% (35/35)` across all 5 sample briefs
   - **Zero-Hallucination Integrity Across All Briefs:** `True`
+  - On the multi-paragraph B2B SaaS brief, live Gemini extracted 13 candidates (`9 Confirmed`, `3 Unclear`, `12/12` valid citations) and surfaced 6 ranked questions.
 
 ---
 

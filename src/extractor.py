@@ -49,7 +49,7 @@ class EntailmentBatch(BaseModel):
 def extract_with_gemini(
     indexed: IndexedRequest,
     api_key: Optional[str] = None,
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.5-flash-lite",
 ) -> ExtractionBatch:
     """
     Call Gemini with strict Pydantic structured output (`ExtractionBatch`) to
@@ -94,7 +94,7 @@ def verify_entailment_with_gemini(
     verified_reqs: list[VerifiedRequirement],
     indexed: IndexedRequest,
     api_key: Optional[str] = None,
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.5-flash-lite",
 ) -> list[VerifiedRequirement]:
     """
     Secondary semantic entailment check (Round 1 Section 06 #11):

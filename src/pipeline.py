@@ -76,7 +76,7 @@ def run_audit_pipeline(
     raw_text: str,
     api_key: Optional[str] = None,
     domain_override: Optional[ProjectDomain] = None,
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.5-flash-lite",
     enable_llm_entailment: bool = True,
     allow_heuristic_fallback: bool = True,
     custom_extractor: Optional[Callable[[IndexedRequest], ExtractionBatch]] = None,
@@ -123,7 +123,8 @@ def run_audit_pipeline(
             if not allow_heuristic_fallback:
                 raise
             batch = extract_heuristic_fallback(indexed, domain_hint=domain_override)
-            extraction_source = f"heuristic fallback after Gemini error ({type(exc).__name__})"
+            detail = " ".join(str(exc).split())[:180]
+            extraction_source = f"heuristic fallback after Gemini error ({type(exc).__name__}: {detail})"
     else:
         if not allow_heuristic_fallback:
             raise ValueError("No Gemini API key provided and heuristic fallback is disabled.")
