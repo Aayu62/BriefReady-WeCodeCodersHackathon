@@ -39,8 +39,34 @@ Ran `python -m pytest -v tests/test_phase1_indexing_and_verifier.py`:
 
 ---
 
+## Phase 2: Hybrid Evidence Retrieval (Span + FAISS) & Context-Aware Gap Detection
+
+**Status:** Completed & Tested  
+**Files Added:**
+- `src/retriever.py` — Stage 4 hybrid passage retriever (`HybridEvidenceRetriever`, `RetrievedPassage`, `enrich_requirements_with_retrieval`).
+- `src/gap_detector.py` — Stage 6 deterministic vague-term scanner (`detect_vague_terms`), domain classifier (`detect_project_domain`), and context-aware missing-decision checklists (`detect_missing_decisions`).
+- `tests/test_phase2_retrieval_and_gaps.py` — 7 automated unit tests covering span retrieval, FAISS retrieval, unverified quote passage enrichment, vague-term offset scanning, domain detection, and domain checklists.
+
+### Key Architectural Decisions
+1. **3-Mode Hybrid Retrieval (`src/retriever.py`):**
+   - **Short requests (`<= 4` segments):** Direct deterministic token/substring span scoring (`mode="span"`) with zero external model latency.
+   - **Multi-paragraph briefs (`> 4` segments):** Indexes segments with `faiss.IndexFlatIP` using Gemini embeddings (`gemini-embedding-001`, `mode="faiss_gemini"`) when `GEMINI_API_KEY` is present, and automatically falls back to L2-normalized TF-IDF vectors inside FAISS (`mode="faiss_tfidf"`) when running offline or in unit tests.
+2. **Context-Aware Checklists (`src/gap_detector.py`):**
+   - Evaluates domain-specific checklists (`web_development`, `ui_ux_design`, `print_editing`, and `general`) against both raw text cues and already-confirmed `VerifiedRequirement` items, ensuring stated parameters (such as concrete calendar dates or explicit asset ownership) are not falsely flagged as missing.
+   - Print checklist incorporates the exact parameters identified in Round 1 discovery (finished dimensions, paper GSM/finish, print-ready CMYK/bleed artwork, and quantities).
+
+### Bugs Caught & Fixed During Phase 2 Testing
+1. **Vague-phrase boundary precision:** Refined `"basic features"` regex so it highlights `"basic features"` cleanly without absorbing surrounding determiners (`"all the"`).
+2. **Multi-word role & print descriptors:** Expanded `_has_asset_ownership` (`our marketing lead will supply...`) and `_has_print_quantity` (`500 event brochures`, `4 roll-up standees`) to tolerate multi-word noun modifiers.
+3. **Preposition-optional day deadlines:** Updated `_has_concrete_date` to match standalone `"this Friday"` in addition to `"by Friday"`.
+
+### Phase 2 Test Results
+Ran `python -m pytest -v tests/`:
+- **13 passed in 1.97s** (all 6 Phase 1 tests + all 7 Phase 2 tests).
+
+---
+
 ## Upcoming Phases
-- **Phase 2:** Hybrid Evidence Retrieval (Span + FAISS) & Context-Aware Vague/Gap Detector (Web, UI/UX Design, Print/Editing checklists).
 - **Phase 3:** Gemini Structured Extraction (`google-genai`), Entailment Check, Prioritized Question Builder, Confirmed-Only Brief Builder & Evaluation Script.
 - **Phase 4:** Streamlit Editorial Workbench UI following `Frontend_Inspiration` (`#F9FAF6` warm paper, `#012D1D` forest green, `#AC3400` terracotta, Fraunces/Recursive/Chivo Mono typography, 3-pane layout).
 - **Phase 5:** End-to-end verification, Section 09 benchmark report, and Streamlit Cloud deployment documentation.
