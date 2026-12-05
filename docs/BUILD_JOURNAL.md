@@ -66,7 +66,32 @@ Ran `python -m pytest -v tests/`:
 
 ---
 
+## Phase 3: Gemini Structured Extraction, Question Drafting, Brief Builder & 9-Stage Pipeline
+
+**Status:** Completed & Tested  
+**Files Added:**
+- `src/extractor.py` — Stage 3 Gemini structured JSON extractor (`extract_with_gemini` via `google-genai` `response_schema=ExtractionBatch`), Stage 5b secondary semantic entailment check (`verify_entailment_with_gemini`), and deterministic offline fallback (`extract_heuristic_fallback`).
+- `src/brief_builder.py` — Stages 7 & 8: prioritized, topic-deduplicated client question builder (`build_clarification_questions`, `format_questions_for_copy`) and assumption-resistant brief & checklist compiler (`build_draft_brief`, `render_brief_markdown`) that enforces `"To be confirmed"` on all unresolved fields.
+- `src/pipeline.py` — Complete 9-stage orchestrator (`run_audit_pipeline`, `compute_audit_metrics`) emitting stage-by-stage `pipeline_trace` logs and Section 09 telemetry (`Citation Validity Rate`, `Zero-Hallucination Integrity`).
+- `scripts/evaluate_metrics.py` — Evaluation runner computing Section 09 metrics across all 5 sample briefs.
+- `tests/test_phase3_pipeline.py` — 5 end-to-end tests covering adversarial hallucination injection, question ranking/deduplication, Markdown export, all 5 samples, and mocked `google.genai.Client` structured extraction + entailment downgrades.
+
+### Key Architectural Decisions
+1. **Strict Schema + Zero Temperature (`src/extractor.py`):**  
+   Gemini extraction uses `temperature=0.0` and `response_schema=ExtractionBatch` with explicit system instructions forbidding assumption-making and requiring exact substring quotes for `Confirmed` and `Unclear` items.
+2. **Two-Layer Defense Against Subtle Wishes (`verify_entailment_with_gemini`):**  
+   Beyond deterministic substring/offset matching (Stage 5), items surviving as `Confirmed` undergo a semantic entailment check to catch phrases that are technically verbatim in the input yet too underspecified to lock scope (e.g., `"online payments"` without specifying provider/flow).
+3. **Confirmed-Only Brief Isolation (`src/brief_builder.py`):**  
+   `build_draft_brief` filters strictly for items with `classification == "Confirmed"` AND `verification_status in ("exact_match", "normalized_match")`. Any empty section automatically renders `"To be confirmed"`.
+
+### Phase 3 Test & Evaluation Results
+- Ran `python -m pytest -v tests/`: **18 passed in 7.12s** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 tests).
+- Ran `python scripts/evaluate_metrics.py` (offline fallback mode):
+  - **Overall Citation Validity Rate:** `100.0% (31/31)`
+  - **Zero-Hallucination Integrity Across All Briefs:** `True`
+
+---
+
 ## Upcoming Phases
-- **Phase 3:** Gemini Structured Extraction (`google-genai`), Entailment Check, Prioritized Question Builder, Confirmed-Only Brief Builder & Evaluation Script.
 - **Phase 4:** Streamlit Editorial Workbench UI following `Frontend_Inspiration` (`#F9FAF6` warm paper, `#012D1D` forest green, `#AC3400` terracotta, Fraunces/Recursive/Chivo Mono typography, 3-pane layout).
 - **Phase 5:** End-to-end verification, Section 09 benchmark report, and Streamlit Cloud deployment documentation.
