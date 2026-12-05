@@ -97,6 +97,28 @@ Ran `python -m pytest -v tests/`:
 
 ---
 
-## Upcoming Phases
-- **Phase 4:** Streamlit Editorial Workbench UI following `Frontend_Inspiration` (`#F9FAF6` warm paper, `#012D1D` forest green, `#AC3400` terracotta, Fraunces/Recursive/Chivo Mono typography, 3-pane layout).
-- **Phase 5:** End-to-end verification, Section 09 benchmark report, and Streamlit Cloud deployment documentation.
+## Phase 4: Streamlit Editorial Workbench UI (`Frontend_Inspiration` Theme)
+
+**Status:** Completed & Tested  
+**Files Added:**
+- `.streamlit/config.toml` — Streamlit light editorial palette (`#F9FAF6` paper background, `#F3F4F1` sidebar/secondary surface, `#012D1D` forest green primary, `#1A1C1A` ink).
+- `src/ui_helpers.py` — XSS-safe inline span highlighter (`render_annotated_source_html`), editable Markdown compiler (`build_editable_markdown`), and JS clipboard buttons (`copy_button_html`).
+- `app.py` — Full 3-pane Streamlit Editorial Workbench (`Fraunces`, `Recursive`, `Chivo Mono` typography; status pill tokens for `Confirmed` / `Unclear` / `Missing`; human-in-the-loop overrides; interactive checklist; one-click copy & `.md`/`.txt` exports; 9-stage pipeline trace tab).
+- `tests/test_phase4_ui.py` — 3 automated UI tests including `streamlit.testing.v1.AppTest` end-to-end workbench verification.
+
+### Key Architectural Decisions
+1. **Faithful Editorial Workbench Theme (`Frontend_Inspiration`):**  
+   Applied the exact color tokens and 3-font hierarchy from `briefready_design_system.md` (`#F9FAF6` archival paper, `#012D1D` forest green, `#AC3400` terracotta alerts, `#E6F2EC`/`#FEF3C7`/`#FFDAD6` status pills, `Fraunces` + `Recursive` + `Chivo Mono`).
+2. **Non-Overlapping Safe Source Highlighting (`src/ui_helpers.py`):**  
+   `render_annotated_source_html` escapes raw HTML characters before inserting `<mark>` tags and resolves overlapping requirement/vague spans deterministically so 100% of the client's original text is preserved verbatim.
+3. **Version-Keyed Editable Brief State (`app.py`):**  
+   Using an incrementing `audit_version` state key guarantees that clicking `"Audit Client Request"` or toggling a human-review override (`Mark Confirmed` / `Mark Unclear`) cleanly refreshes all editable brief textareas and checklist boxes without stale widget state.
+
+### Phase 4 Test Results
+Ran `python -m pytest -v tests/`:
+- **21 passed in 7.47s** (6 Phase 1 + 7 Phase 2 + 5 Phase 3 + 3 Phase 4 tests, including `test_streamlit_app_end_to_end_workbench`).
+
+---
+
+## Upcoming Phase
+- **Phase 5:** Final verification, Section 09 benchmark summary, `requirements.txt`, `.env.example`, `docs/ARCHITECTURE.md`, and `README.md` for Streamlit Community Cloud & Round 2/3 judging.

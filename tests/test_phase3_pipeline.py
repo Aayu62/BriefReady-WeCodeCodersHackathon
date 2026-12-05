@@ -84,7 +84,8 @@ def test_pipeline_blocks_hallucinated_and_vague_confirmed_claims_end_to_end() ->
     assert brief.done_criteria == [TBC]
 
 
-def test_questions_are_ranked_deduplicated_and_copy_ready() -> None:
+def test_questions_are_ranked_deduplicated_and_copy_ready(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     text = SAMPLE_REQUESTS["Clothing E-Commerce (WhatsApp)"]["text"]
     result = run_audit_pipeline(raw_text=text, api_key=None)
 
@@ -102,7 +103,8 @@ def test_questions_are_ranked_deduplicated_and_copy_ready() -> None:
     assert "confirm" in copy_msg.lower()
 
 
-def test_markdown_export_contains_tbc_and_verified_checklist() -> None:
+def test_markdown_export_contains_tbc_and_verified_checklist(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     text = SAMPLE_REQUESTS["Event Brochure & Standees (Print Shop)"]["text"]
     result = run_audit_pipeline(raw_text=text, api_key=None)
 
@@ -113,7 +115,8 @@ def test_markdown_export_contains_tbc_and_verified_checklist() -> None:
     assert "Prioritized Questions for Client" in md
 
 
-def test_all_five_samples_run_end_to_end_with_zero_hallucinations() -> None:
+def test_all_five_samples_run_end_to_end_with_zero_hallucinations(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     for name, meta in SAMPLE_REQUESTS.items():
         result = run_audit_pipeline(raw_text=meta["text"], api_key=None)
         assert result.detected_domain == meta["domain_hint"], f"Domain mismatch for {name}"

@@ -26,7 +26,8 @@ def test_span_mode_for_short_messages() -> None:
     assert "user login" in hits[0].text.lower()
 
 
-def test_faiss_tfidf_mode_for_long_multi_paragraph_brief() -> None:
+def test_faiss_tfidf_mode_for_long_multi_paragraph_brief(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     text = SAMPLE_REQUESTS["B2B SaaS Multi-Paragraph Rebuild (Email)"]["text"]
     indexed = index_request(text)
     retriever = HybridEvidenceRetriever(indexed, api_key=None, force_faiss=False)
@@ -41,7 +42,8 @@ def test_faiss_tfidf_mode_for_long_multi_paragraph_brief() -> None:
     assert hits[0].score > 0
 
 
-def test_enrich_unverified_requirements_with_candidate_passages() -> None:
+def test_enrich_unverified_requirements_with_candidate_passages(monkeypatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     text = SAMPLE_REQUESTS["B2B SaaS Multi-Paragraph Rebuild (Email)"]["text"]
     indexed = index_request(text)
     retriever = HybridEvidenceRetriever(indexed, api_key=None)
