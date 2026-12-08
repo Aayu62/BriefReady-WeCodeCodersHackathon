@@ -24,50 +24,121 @@ class HighlightSpan:
     end: int
     kind: str  # "confirmed" | "unclear"
     tooltip: str
+    label: str
+
+
+def _subtract_intervals(
+    start: int,
+    end: int,
+    blockers: list[HighlightSpan],
+    raw_text: str,
+) -> list[tuple[int, int]]:
+    """Split `[start, end)` around any overlapping blocker spans."""
+    pieces: list[tuple[int, int]] = [(start, end)]
+    for blk in blockers:
+        next_pieces: list[tuple[int, int]] = []
+        for p_start, p_end in pieces:
+            # No overlap
+            if blk.end <= p_start or blk.start >= p_end:
+                next_pieces.append((p_start, p_end))
+                continue
+            if p_start < blk.start:
+                next_pieces.append((p_start, blk.start))
+            if blk.end < p_end:
+                next_pieces.append((blk.end, p_end))
+        pieces = next_pieces
+
+    # Trim pure-whitespace edges so split Confirmed segments look clean
+    cleaned: list[tuple[int, int]] = []
+    for p_start, p_end in pieces:
+        slice_str = raw_text[p_start:p_end]
+        if not slice_str.strip():
+            continue
+        lead = len(slice_str) - len(slice_str.lstrip())
+        trail = len(slice_str) - len(slice_str.rstrip())
+        cleaned.append((p_start + lead, p_end - trail))
+    return cleaned
 
 
 def _collect_non_overlapping_spans(
-    raw_len: int,
+    raw_text: str,
     requirements: list[VerifiedRequirement],
     vague_findings: list[VagueTermFinding],
 ) -> list[HighlightSpan]:
     """
-    Collect character spans from verified requirements and vague-term hits,
-    resolving overlaps deterministically (Unclear/vague cues take priority for
-    exact subjective words inside broader Confirmed clauses when shorter, or
-    earlier spans first without splitting characters).
+    Collect labeled character spans (`REQ-01`, `V1`, ...) from verified
+    requirements and vague-term hits.
+
+    Unclear/vague spans always take visual precedence, and wider Confirmed spans
+    are split cleanly around any embedded Unclear span so vague alerts never vanish.
     """
-    candidates: list[HighlightSpan] = []
+    raw_len = len(raw_text)
+    unclear_candidates: list[HighlightSpan] = []
+    confirmed_candidates: list[HighlightSpan] = []
 
     for req in requirements:
-        if req.classification not in ("Confirmed", "Unclear"):
-            continue
         if req.span_start is None or req.span_end is None:
             continue
         if not (0 <= req.span_start < req.span_end <= raw_len):
             continue
-        kind = "confirmed" if req.classification == "Confirmed" else "unclear"
-        tip = f"[{req.classification}] {req.title} (chars {req.span_start}:{req.span_end})"
-        candidates.append(HighlightSpan(req.span_start, req.span_end, kind, tip))
+        if req.classification == "Unclear":
+            tip = f"[Unclear] {req.id}: {req.title} (chars {req.span_start}:{req.span_end})"
+            unclear_candidates.append(
+                HighlightSpan(req.span_start, req.span_end, "unclear", tip, req.id)
+            )
+        elif req.classification == "Confirmed":
+            tip = f"[Confirmed] {req.id}: {req.title} (chars {req.span_start}:{req.span_end})"
+            confirmed_candidates.append(
+                HighlightSpan(req.span_start, req.span_end, "confirmed", tip, req.id)
+            )
 
-    for vf in vague_findings:
+    for i, vf in enumerate(vague_findings, start=1):
         if not (0 <= vf.span_start < vf.span_end <= raw_len):
             continue
-        tip = f"[Unclear / Vague] {vf.term}: {vf.reason} (chars {vf.span_start}:{vf.span_end})"
-        candidates.append(HighlightSpan(vf.span_start, vf.span_end, "unclear", tip))
+        v_label = f"V{i}"
+        tip = f"[Unclear / {v_label}] {vf.term}: {vf.reason} (chars {vf.span_start}:{vf.span_end})"
+        unclear_candidates.append(
+            HighlightSpan(vf.span_start, vf.span_end, "unclear", tip, v_label)
+        )
 
-    # Prefer Unclear (vague alert) over Confirmed if exact same start, and shorter
-    # specific spans first only when not overlapping; otherwise sort by start, then longer span
-    candidates.sort(key=lambda s: (s.start, 0 if s.kind == "unclear" else 1, -(s.end - s.start)))
+    # Sort unclear spans: earliest first, shorter/more specific first on tie
+    unclear_candidates.sort(key=lambda s: (s.start, s.end - s.start))
+    accepted_unclear: list[HighlightSpan] = []
+    for cand in unclear_candidates:
+        # If exact duplicate span (e.g. REQ-03 and V1 on "modern"), merge labels & tooltips
+        merged = False
+        for idx, existing in enumerate(accepted_unclear):
+            if existing.start == cand.start and existing.end == cand.end:
+                if cand.label not in existing.label.split("·"):
+                    accepted_unclear[idx] = HighlightSpan(
+                        start=existing.start,
+                        end=existing.end,
+                        kind="unclear",
+                        tooltip=f"{existing.tooltip} | {cand.tooltip}",
+                        label=f"{existing.label}·{cand.label}",
+                    )
+                merged = True
+                break
+        if merged:
+            continue
 
-    accepted: list[HighlightSpan] = []
-    cursor = 0
-    for span in candidates:
-        if span.start >= cursor:
-            accepted.append(span)
-            cursor = span.end
+        if any(not (cand.end <= ex.start or cand.start >= ex.end) for ex in accepted_unclear):
+            continue
+        accepted_unclear.append(cand)
 
-    return accepted
+    # Split Confirmed spans around all accepted Unclear spans
+    confirmed_candidates.sort(key=lambda s: (s.start, -(s.end - s.start)))
+    accepted_confirmed: list[HighlightSpan] = []
+    for cand in confirmed_candidates:
+        blockers = accepted_unclear + accepted_confirmed
+        for p_start, p_end in _subtract_intervals(cand.start, cand.end, blockers, raw_text):
+            accepted_confirmed.append(
+                HighlightSpan(p_start, p_end, "confirmed", cand.tooltip, cand.label)
+            )
+
+    combined = accepted_unclear + accepted_confirmed
+    combined.sort(key=lambda s: s.start)
+    return combined
 
 
 def render_annotated_source_html(
@@ -77,10 +148,10 @@ def render_annotated_source_html(
 ) -> str:
     """
     Render immutable `raw_text` as safe HTML with inline Editorial Workbench
-    highlights (`#E6F2EC` for Confirmed, `#FEF3C7` for Unclear).
-    Preserves every character of `raw_text` verbatim.
+    highlights (`#E6F2EC` for Confirmed, `#FEF3C7` for Unclear) and superscript
+    cross-reference badges (`REQ-01`, `V1`). Preserves every character of `raw_text`.
     """
-    spans = _collect_non_overlapping_spans(len(raw_text), requirements, vague_findings)
+    spans = _collect_non_overlapping_spans(raw_text, requirements, vague_findings)
     parts: list[str] = []
     pos = 0
 
@@ -91,7 +162,10 @@ def render_annotated_source_html(
         segment = html.escape(raw_text[span.start : span.end])
         tip = html.escape(span.tooltip, quote=True)
         css_class = "br-span-confirmed" if span.kind == "confirmed" else "br-span-unclear"
-        parts.append(f'<mark class="{css_class}" title="{tip}">{segment}</mark>')
+        parts.append(
+            f'<mark class="{css_class}" title="{tip}">{segment}'
+            f'<sup class="br-ref">{html.escape(span.label)}</sup></mark>'
+        )
         pos = span.end
 
     if pos < len(raw_text):
@@ -124,6 +198,7 @@ def build_editable_markdown(
     open_decisions_text: str,
     checklist: list[ChecklistItem],
     questions: Optional[list[ClarificationQuestion]] = None,
+    include_sources: bool = False,
 ) -> str:
     """Compile user-edited brief textareas and checklist states into Markdown."""
     edited_brief = DraftBrief(
@@ -138,7 +213,11 @@ def build_editable_markdown(
         open_decisions=parse_text_to_lines(open_decisions_text),
         checklist=checklist,
     )
-    return render_brief_markdown(edited_brief, questions=questions)
+    return render_brief_markdown(
+        edited_brief,
+        questions=questions,
+        include_sources=include_sources,
+    )
 
 
 def copy_button_html(
@@ -147,53 +226,62 @@ def copy_button_html(
     element_id: str,
     variant: str = "primary",
 ) -> str:
-    """Return a self-contained HTML+JS clipboard copy button styled in BriefReady tokens."""
-    payload = json.dumps(text_to_copy)
-    bg = "#012D1D" if variant == "primary" else "#FFFFFF"
-    fg = "#FFFFFF" if variant == "primary" else "#012D1D"
-    border = "#012D1D" if variant == "primary" else "#C1C8C2"
-    hover_bg = "#1B4332" if variant == "primary" else "#F3F4F1"
+    """Return a DOMPurify-safe responsive clipboard copy button using addEventListener."""
+    payload = (
+        json.dumps(text_to_copy)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    extra_cls = "" if variant == "primary" else " br-copy-btn-secondary"
 
     return f"""
-    <div style="margin: 2px 0;">
-      <button id="{element_id}" onclick="copyBriefReady_{element_id}()"
-        style="
-          font-family: 'Recursive', -apple-system, BlinkMacSystemFont, sans-serif;
-          font-size: 13px;
-          font-weight: 600;
-          padding: 8px 14px;
-          border-radius: 8px;
-          border: 1px solid {border};
-          background: {bg};
-          color: {fg};
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          transition: background 120ms ease-out;
-        "
-        onmouseover="this.style.background='{hover_bg}'"
-        onmouseout="this.style.background='{bg}'"
-      >{html.escape(button_label)}</button>
+    <div style="margin: 2px 0; width: 100%;">
+      <button id="{element_id}" type="button" class="br-copy-btn{extra_cls}">
+        {html.escape(button_label)}
+      </button>
     </div>
     <script>
-      function copyBriefReady_{element_id}() {{
+      (function() {{
+        const btn = document.getElementById("{element_id}");
+        if (!btn) return;
         const text = {payload};
-        const btn = document.getElementById('{element_id}');
-        const original = btn.innerText;
-        navigator.clipboard.writeText(text).then(() => {{
-          btn.innerText = 'Copied to clipboard';
-          setTimeout(() => {{ btn.innerText = original; }}, 1800);
-        }}).catch(() => {{
-          const ta = document.createElement('textarea');
-          ta.value = text;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          btn.innerText = 'Copied to clipboard';
-          setTimeout(() => {{ btn.innerText = original; }}, 1800);
+        const original = {json.dumps(button_label)};
+        btn.addEventListener("click", function() {{
+          const finish = function() {{
+            btn.textContent = "✓ Copied to clipboard";
+            btn.classList.add("br-copy-btn-copied");
+            setTimeout(function() {{
+              btn.textContent = original;
+              btn.classList.remove("br-copy-btn-copied");
+            }}, 1800);
+          }};
+          if (navigator.clipboard && navigator.clipboard.writeText) {{
+            navigator.clipboard.writeText(text).then(finish).catch(function() {{
+              const ta = document.createElement("textarea");
+              ta.value = text;
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.focus();
+              ta.select();
+              document.execCommand("copy");
+              document.body.removeChild(ta);
+              finish();
+            }});
+          }} else {{
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+            finish();
+          }}
         }});
-      }}
+      }})();
     </script>
     """

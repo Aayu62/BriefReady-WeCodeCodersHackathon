@@ -1,4 +1,4 @@
-"""Stages 7 & 8: Prioritized client question builder and confirmed-only brief & checklist generator."""
+"""Stages 7 & 8: Prioritized client question builder and confirmed-only brief & checklist generator. brief_builder.py"""
 
 from __future__ import annotations
 
@@ -131,25 +131,22 @@ def build_clarification_questions(
 
 
 def format_questions_for_copy(questions: list[ClarificationQuestion]) -> str:
-    """Format prioritized questions as a clean message ready to paste into WhatsApp or email."""
+    """Format selected prioritized questions sequentially (1..N) for WhatsApp or email."""
     if not questions:
-        return "No open clarification questions — all core requirements are confirmed."
+        return "No clarification questions selected."
 
     lines = [
         "Hi! Before we lock scope and begin work, could you confirm a few quick details?",
         "",
     ]
-    for q in questions:
-        lines.append(f"{q.rank}. {q.question}")
+    for i, q in enumerate(questions, start=1):
+        lines.append(f"{i}. {q.question}")
     lines.append("")
     lines.append("Once confirmed, I will update the project brief and share the final timeline.")
     return "\n".join(lines)
 
 
 def _format_confirmed_entry(req: VerifiedRequirement) -> str:
-    quote = req.matched_text or req.verbatim_quote or ""
-    if quote:
-        return f'{req.title} — Source: "{quote}"'
     return req.title
 
 
@@ -220,7 +217,7 @@ def build_draft_brief(
     seen_open: set[str] = set()
     for req in verified_reqs:
         if req.classification in ("Unclear", "Missing"):
-            label = f"{req.title} ({req.classification}) — {TBC}"
+            label = f"{req.title} ({req.classification})"
             if req.title.lower() not in seen_open:
                 seen_open.add(req.title.lower())
                 open_decisions.append(label)
@@ -228,7 +225,7 @@ def build_draft_brief(
     for gap in missing_decisions:
         if gap.title.lower() not in seen_open:
             seen_open.add(gap.title.lower())
-            open_decisions.append(f"{gap.title} (Missing) — {TBC}")
+            open_decisions.append(f"{gap.title} (Missing)")
 
     # Deliverables & Decisions Checklist
     checklist: list[ChecklistItem] = []
@@ -292,6 +289,7 @@ def build_draft_brief(
 def render_brief_markdown(
     brief: DraftBrief,
     questions: Optional[list[ClarificationQuestion]] = None,
+    include_sources: bool = False,
 ) -> str:
     """Render an editable `DraftBrief` and checklist into clean Markdown for export/copy."""
 
@@ -329,14 +327,19 @@ def render_brief_markdown(
         "## Deliverables Checklist",
     ]
 
+    evidence_lines: list[str] = []
     for item in brief.checklist:
         box = "x" if item.checked else " "
-        quote_part = f' (Quote: `"{item.source_quote}"`)' if item.source_quote else ""
-        sections.append(f"- [{box}] **{item.status}** — {item.label}{quote_part}")
+        sections.append(f"- [{box}] **{item.status}** — {item.label}")
+        if include_sources and item.source_quote:
+            evidence_lines.append(f'- **{item.label}:** `"{item.source_quote}"`')
+
+    if include_sources and evidence_lines:
+        sections.extend(["", "## Source Evidence", *evidence_lines])
 
     if questions:
         sections.extend(["", "## Prioritized Questions for Client"])
-        for q in questions:
-            sections.append(f"{q.rank}. **[{q.priority.upper()}]** {q.question}")
+        for i, q in enumerate(questions, start=1):
+            sections.append(f"{i}. **[{q.priority.upper()}]** {q.question}")
 
     return "\n".join(sections)
